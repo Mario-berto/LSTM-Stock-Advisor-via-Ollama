@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Stock Advisor</title>
+</head>
+
+<style>
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+  }
+  #messages {
+    width: 60%;
+    text-align: center;
+  }
+</style>
+
+  <body>
+
+  <div id="messages"></div>
+  <input type="text" id="chatInput" placeholder="Ask about a stock..." size="60" onkeydown="if(event.key==='Enter') sendMessage()"/>
+  <button onclick="sendMessage()">Ask</button>
+
+    <script>
+    async function sendMessage() {
+      const input = document.getElementById('chatInput');
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = '';
+
+      const msgs = document.getElementById('messages');
+      msgs.innerHTML += `<p><b>You:</b> ${q}</p>`;
+
+      const botId = 'bot-' + Date.now();
+      msgs.innerHTML += `<p id="${botId}"><b>Advisor:</b> ...</p>`;
+
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, context: {} })
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '', full = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const raw = line.slice(6);
+          if (raw === '[DONE]') break;
+          try {
+            const chunk = JSON.parse(raw);
+            full += chunk.token || '';
+            document.getElementById(botId).innerHTML = `<b>Advisor:</b> ${full}`;
+          } catch {}
+        }
+      }
+    }
+    </script>
+  </body>
+</html>
